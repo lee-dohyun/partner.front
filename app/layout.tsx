@@ -22,6 +22,13 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body>
         <div className="max-w-5xl mx-auto" style={{ borderBottom: "1px solid var(--color-divider)" }}>
           <Nav brand="파트너센터">
+            <a
+              href="https://www.posselect.com/guide?audience=partner"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              사용 설명서
+            </a>
             {signedIn ? (
               <>
                 <Link href="/partner/products">내 상품</Link>
