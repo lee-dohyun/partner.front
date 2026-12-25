@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requestToken, verifyPartnerToken, type TokenSet } from "@/lib/auth";
+import { refreshPartnerTokenSingleFlight, verifyPartnerToken, type TokenSet } from "@/lib/auth";
 import { ACCESS_COOKIE, REFRESH_COOKIE, VERIFIED_TOKEN_HEADER } from "@/lib/config";
 import { clearSessionCookies, setSessionCookies } from "@/lib/session";
 
@@ -25,11 +25,12 @@ export async function proxy(request: NextRequest) {
   let claims = token ? await verifyPartnerToken(token) : null;
 
   // 액세스 토큰(5분)이 만료됐으면 refresh 토큰으로 조용히 갱신한다 — 폼 작성 중에 튕기지 않게.
+  // 병렬 API 요청이 같은 refresh 토큰으로 중복 갱신해 로그아웃되는 경합을 막기 위해 single-flight 사용(#55).
   let refreshed: TokenSet | null = null;
   if (!claims) {
     const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
     if (refreshToken) {
-      refreshed = await requestToken({ grant_type: "refresh_token", refresh_token: refreshToken });
+      refreshed = await refreshPartnerTokenSingleFlight(refreshToken);
       token = refreshed?.access_token;
       claims = token ? await verifyPartnerToken(token) : null;
     }

@@ -14,6 +14,8 @@ export type PartnerProductSummary = {
   submissionId: number | null;
   submissionStatus: SubmissionStatus | null;
   submissionUpdatedAt: string | null;
+  /** 현재 product.api 목록 응답에는 미포함 — 추후 API 확장 시 검색에 자동 포함된다. */
+  sku?: string | null;
 };
 
 export type Category = { id: number; name: string; parentId: number | null; sortOrder: number | null };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, Input } from "@posselect/ui";
+import { Button, Dialog, Field, Input } from "@posselect/ui";
 import {
   MAX_OPTION_AXES,
   MAX_COMBINATIONS,
@@ -22,6 +22,10 @@ import type { ProductDetail, ProductVariant } from "@/lib/types";
  *   (기존 SKU 를 지우면 재고 이력까지 지워진다) — 화면도 재구성 입력을 보여 주지 않는다.
  *
  * 저장 후에는 onChanged 로 상위가 상품을 다시 읽는다(대표 가격·재고가 바뀐다).
+ *
+ * @author leedohyun
+ * @since 2026-12-25
+ * @see https://github.com/lee-dohyun/partner.front/issues/55
  */
 export default function OptionsEditor({
   product,
@@ -63,6 +67,7 @@ function AxisForm({
   const [stock, setStock] = useState(String(product.stockQuantity ?? "0"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   if (!editable) {
     return <p className="text-sm text-muted">옵션이 없는 단일 상품입니다.</p>;
@@ -75,7 +80,8 @@ function AxisForm({
     setAxes((list) => list.map((a, idx) => (idx === i ? { ...a, ...patch } : a)));
   const removeAxis = (i: number) => setAxes((list) => list.filter((_, idx) => idx !== i));
 
-  const submit = async () => {
+  // 네이티브 confirm() 대신 @posselect/ui Dialog 로 확인해 접근성·키보드 포커스 트랩·디자인을 맞춘다(#55).
+  const requestCreate = () => {
     setError("");
     const p = Number(price);
     const s = Number(stock);
@@ -83,7 +89,13 @@ function AxisForm({
     if (!Number.isFinite(p) || p < 0 || !Number.isInteger(s) || s < 0) {
       return setError("가격과 재고는 0 이상의 숫자로 입력해 주세요.");
     }
-    if (!confirm(`옵션 조합 ${count}개가 만들어집니다. 옵션은 한 번 만들면 다시 구성할 수 없습니다. 계속할까요?`)) return;
+    setConfirmOpen(true);
+  };
+
+  const confirmCreate = async () => {
+    setConfirmOpen(false);
+    const p = Number(price);
+    const s = Number(stock);
     setBusy(true);
     try {
       const res = await fetch(`/api/partner/products/${product.id}/options`, {
@@ -137,10 +149,32 @@ function AxisForm({
         </p>
       )}
       <div>
-        <Button type="button" variant="primary" disabled={busy || count === 0} onClick={submit}>
+        <Button type="button" variant="primary" disabled={busy || count === 0} onClick={requestCreate}>
           {busy ? "만드는 중..." : "옵션 조합 만들기"}
         </Button>
       </div>
+      {confirmOpen && (
+        <Dialog
+          title="옵션 조합 만들기"
+          onClose={() => {
+            if (!busy) setConfirmOpen(false);
+          }}
+          actions={
+            <>
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => setConfirmOpen(false)}>
+                취소
+              </Button>
+              <Button type="button" variant="primary" disabled={busy} onClick={confirmCreate}>
+                확인
+              </Button>
+            </>
+          }
+        >
+          <p>
+            옵션 조합 <b>{count}</b>개가 만들어집니다. 옵션은 한 번 만들면 다시 구성할 수 없습니다. 계속할까요?
+          </p>
+        </Dialog>
+      )}
     </div>
   );
 }
