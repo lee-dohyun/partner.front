@@ -4,6 +4,7 @@
 Next.js App Router, admin.front 와 같은 BFF 구조. 부모 이슈: lee-dohyun/gateway#214, 신설: lee-dohyun/gateway#279.
 
 ```
+app/signup, app/api/signup/**        가입 신청(로그인 전) — auth.api /internal/partner-signup 으로 중계(gateway#433)
 app/login, app/api/login|logout      Keycloak partner realm ROPC → httpOnly 쿠키(액세스+refresh)
 proxy.ts                        /partner/** · /api/partner/** 인증 게이트 + 조용한 토큰 갱신
 app/api/partner/[...path]            product.api /api/partner/** 중계(allow-list: lib/proxy-rules.ts)
