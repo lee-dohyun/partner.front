@@ -5,7 +5,7 @@
 | 대상 | PosSelect 에 입점하려는 판매자(아직 파트너센터 계정이 없는 업체) |
 | 화면 주소 | <https://partner.posselect.com/signup> |
 | 필요한 권한 | 없음(로그인하지 않고 신청합니다) |
-| 최종 확인 | (미확인) 배포 전 작성 — 자동 테스트와 화면 빌드까지 확인했습니다 |
+| 최종 확인 | 2026-12-27 — 운영 화면에서 인증번호 받기부터 신청 완료, 승인 뒤 로그인까지 확인(배포 커밋 `88df35a`) |
 | 관련 이슈 | lee-dohyun/gateway#433 |
 
 > 양식: [사용자 설명서 표준](https://github.com/lee-dohyun/architecture/blob/main/docs/USER_GUIDE_STANDARD.md)
