@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Field, Input } from "@posselect/ui";
@@ -74,11 +75,14 @@ export default function LoginPage() {
     <main className="max-w-sm mx-auto p-8 mt-20">
       <h1 className="text-2xl font-bold mb-2 text-center">파트너센터 로그인</h1>
       <p className="text-sm text-center mb-6" style={{ color: "var(--color-neutral-600)" }}>
-        계정은 입점 승인 후 발급됩니다.
+        입점 승인을 받은 판매자만 로그인할 수 있습니다.
       </p>
       <Suspense>
         <LoginForm />
       </Suspense>
+      <p className="text-sm text-center mt-4">
+        아직 입점 전이면 <Link href="/signup">입점 신청</Link>
+      </p>
     </main>
   );
 }

@@ -19,3 +19,7 @@ export const REFRESH_COOKIE = "PARTNER_REFRESH_TOKEN";
  * 이 헤더를 믿으면 안 된다.
  */
 export const VERIFIED_TOKEN_HEADER = "x-partner-verified-token";
+
+/** 가입 신청(gateway#433)만 부른다. NetworkPolicy allow-auth-api 에 app=partner-front 가 있어야 닿는다. */
+export const AUTH_API_URL =
+  process.env.AUTH_API_URL ?? "http://auth-api.customer.svc.cluster.local:8080";
