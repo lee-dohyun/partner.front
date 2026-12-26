@@ -67,7 +67,7 @@ export default function PartnerChrome({
 }) {
   const pathname = usePathname() ?? "/";
 
-  if (!signedIn || pathname === "/login") {
+  if (!signedIn || pathname === "/login" || pathname === "/signup") {
     return (
       <>
         <div className="max-w-5xl mx-auto" style={{ borderBottom: "1px solid var(--color-divider)" }}>
