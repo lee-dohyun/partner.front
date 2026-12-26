@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Field, Input, Tag, Textarea } from "@posselect/ui";
+import { Button, Dialog, Field, Input, Tag, Textarea } from "@posselect/ui";
 import {
   PRODUCT_STATUS,
   SUBMISSION_STATUS,
@@ -87,8 +87,10 @@ export default function ProductEditor({ productId: initialId }: { productId?: nu
   const [policy, setPolicy] = useState<PolicyForm>(EMPTY_POLICY);
 
   const [loading, setLoading] = useState(!!initialId);
-  const [busy, setBusy] = useState<"" | "save" | "submit" | "upload">("");
+  const [busy, setBusy] = useState<"" | "save" | "submit" | "upload" | "stock" | "status">("");
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [stockReason, setStockReason] = useState("");
+  const [statusDialogOpen, setStatusDialogOpen] = useState(false);
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -150,10 +152,65 @@ export default function ProductEditor({ productId: initialId }: { productId?: nu
     const res = await fetch(`/api/partner/products/${productId}`, { cache: "no-store" });
     if (!res.ok) return setMessage({ kind: "error", text: `상품을 다시 불러오지 못했습니다. ${await readError(res)}` });
     const p: ProductDetail = await res.json();
+    setProductStatus(p.status);
     setDetail(p);
     setForm((f) => ({ ...f, price: String(p.price), stockQuantity: String(p.stockQuantity) }));
-    setMessage({ kind: "ok", text: "옵션·SKU 를 저장했습니다." });
+    setMessage({ kind: "ok", text: "변경 내용을 저장했습니다." });
   }, [productId]);
+
+  const handleSingleStockUpdate = async () => {
+    const variantId = detail?.variants?.[0]?.id;
+    if (!productId || !variantId) return;
+    if (!/^\d+$/.test(form.stockQuantity)) {
+      return setMessage({ kind: "error", text: "재고는 0 이상 정수로 입력해 주세요." });
+    }
+    setBusy("stock");
+    setMessage(null);
+    try {
+      const payload: { stockQuantity: number; reason?: string } = {
+        stockQuantity: Number(form.stockQuantity),
+      };
+      if (stockReason.trim()) payload.reason = stockReason.trim();
+      const res = await fetch(`/api/partner/products/${productId}/variants/${variantId}/stock`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(await readError(res));
+      setStockReason("");
+      await reloadDetail();
+      setMessage({ kind: "ok", text: "재고를 변경했습니다." });
+    } catch (e) {
+      setMessage({ kind: "error", text: (e as Error).message });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const handleStatusToggle = async () => {
+    if (!productId || (productStatus !== "LIVE" && productStatus !== "PAUSED")) return;
+    const nextStatus = productStatus === "LIVE" ? "PAUSED" : "LIVE";
+    setBusy("status");
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/partner/products/${productId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!res.ok) throw new Error(await readError(res));
+      setStatusDialogOpen(false);
+      await reloadDetail();
+      setMessage({
+        kind: "ok",
+        text: nextStatus === "PAUSED" ? "상품을 판매 중지했습니다." : "상품의 판매를 재개했습니다.",
+      });
+    } catch (e) {
+      setMessage({ kind: "error", text: (e as Error).message });
+    } finally {
+      setBusy("");
+    }
+  };
 
   // 카테고리가 정해지면 그 카테고리의 고시 항목을 가져온다.
   useEffect(() => {
@@ -324,15 +381,16 @@ export default function ProductEditor({ productId: initialId }: { productId?: nu
     }
   };
 
-  if (loading) return <main className="max-w-3xl mx-auto p-6">불러오는 중...</main>;
+  if (loading) return <div className="max-w-3xl mx-auto p-6">불러오는 중...</div>;
 
+  const isLiveOrPaused = productStatus === "LIVE" || productStatus === "PAUSED";
   const disabled = !editable || busy !== "";
   // 옵션이 있으면 대표 가격·재고는 SKU 들에서 계산된 값이다 — 여기서 고쳐도 서버가 무시한다(product.api#47).
   const multiSku = (detail?.options.length ?? 0) > 0;
   const f = (field: string) => byField.get(field);
 
   return (
-    <main className="max-w-3xl mx-auto p-6">
+    <div className="max-w-3xl mx-auto p-6">
       <div className="mb-4">
         <Link href="/partner/products" className="text-sm">← 내 상품</Link>
       </div>
@@ -344,13 +402,26 @@ export default function ProductEditor({ productId: initialId }: { productId?: nu
             검수: {SUBMISSION_STATUS[submission.status]?.label ?? submission.status}
           </Tag>
         )}
+        {isLiveOrPaused && (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy !== ""}
+            style={{ marginLeft: "auto" }}
+            onClick={() => setStatusDialogOpen(true)}
+          >
+            {productStatus === "LIVE" ? "판매 중지" : "판매 재개"}
+          </Button>
+        )}
       </div>
 
       {!editable && (
         <p className="mb-4 p-3 text-sm" style={{ background: "var(--color-warning-bg)" }}>
-          {productStatus && productStatus !== "DRAFT"
-            ? "판매가 시작된 상품은 이 화면에서 수정할 수 없습니다. 변경이 필요하면 담당자에게 문의해 주세요."
-            : "검수가 진행 중이라 수정할 수 없습니다. 결과가 나오면 다시 수정할 수 있습니다."}
+          {isLiveOrPaused
+            ? "판매가 시작된 상품은 재고 수량과 판매 중지·재개만 변경할 수 있습니다. 가격·상품명·정책 변경은 담당자에게 문의해 주세요."
+            : productStatus && productStatus !== "DRAFT"
+              ? "보관된 상품은 이 화면에서 수정할 수 없습니다. 변경이 필요하면 담당자에게 문의해 주세요."
+              : "검수가 진행 중이라 수정할 수 없습니다. 결과가 나오면 다시 수정할 수 있습니다."}
         </p>
       )}
 
@@ -443,10 +514,38 @@ export default function ProductEditor({ productId: initialId }: { productId?: nu
             <IssueList issues={f("listPrice")} />
           </Field>
           <Field label="재고" required error={!!f("stockQuantity")}>
-            <Input inputMode="numeric" value={form.stockQuantity} disabled={disabled || multiSku} onChange={(e) => set("stockQuantity", e.target.value)} />
+            <Input
+              inputMode="numeric"
+              value={form.stockQuantity}
+              disabled={(disabled && !isLiveOrPaused) || busy !== "" || multiSku}
+              onChange={(e) => set("stockQuantity", e.target.value)}
+            />
             <IssueList issues={f("stockQuantity")} />
           </Field>
         </div>
+        {isLiveOrPaused && !multiSku && detail?.variants?.[0] && (
+          <div className="flex flex-wrap items-end gap-2 p-3" style={{ background: "var(--color-surface-2)", borderRadius: "var(--radius-sm)" }}>
+            <div style={{ flex: "1 1 200px" }}>
+              <Field label="재고 변경 사유 (선택)">
+                <Input
+                  placeholder="예: 추가 입고"
+                  maxLength={200}
+                  value={stockReason}
+                  disabled={busy !== ""}
+                  onChange={(e) => setStockReason(e.target.value)}
+                />
+              </Field>
+            </div>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={busy !== ""}
+              onClick={handleSingleStockUpdate}
+            >
+              {busy === "stock" ? "저장 중..." : "재고 변경"}
+            </Button>
+          </div>
+        )}
         {multiSku && (
           <p className="text-sm text-muted">옵션이 있는 상품은 판매가·재고를 아래 옵션·SKU 표에서 조합별로 고칩니다.</p>
         )}
@@ -520,7 +619,13 @@ export default function ProductEditor({ productId: initialId }: { productId?: nu
 
         {/* 6) 옵션·SKU — 상품을 한 번 저장해야(id 가 생겨야) 구성할 수 있다 */}
         {detail ? (
-          <OptionsEditor product={detail} editable={editable} readError={readError} onChanged={reloadDetail} />
+          <OptionsEditor
+            product={detail}
+            editable={editable}
+            stockOnlyEditable={isLiveOrPaused}
+            readError={readError}
+            onChanged={reloadDetail}
+          />
         ) : (
           <p className="text-sm text-muted">옵션(색상·사이즈 등)은 임시저장한 뒤 설정할 수 있습니다.</p>
         )}
@@ -542,6 +647,29 @@ export default function ProductEditor({ productId: initialId }: { productId?: nu
           </div>
         )}
       </div>
-    </main>
+
+      {statusDialogOpen && (productStatus === "LIVE" || productStatus === "PAUSED") && (
+        <Dialog
+          title={productStatus === "LIVE" ? "판매 중지 확인" : "판매 재개 확인"}
+          onClose={() => busy === "" && setStatusDialogOpen(false)}
+          actions={
+            <>
+              <Button type="button" variant="secondary" disabled={busy !== ""} onClick={() => setStatusDialogOpen(false)}>
+                취소
+              </Button>
+              <Button type="button" variant="primary" disabled={busy !== ""} onClick={handleStatusToggle}>
+                {busy === "status" ? "처리 중..." : productStatus === "LIVE" ? "판매 중지" : "판매 재개"}
+              </Button>
+            </>
+          }
+        >
+          <p className="m-0">
+            {productStatus === "LIVE"
+              ? "이 상품을 판매 중지할까요? 쇼핑몰 목록과 상세에서 보이지 않습니다."
+              : "이 상품의 판매를 재개할까요? 쇼핑몰 목록과 상세에 다시 노출됩니다."}
+          </p>
+        </Dialog>
+      )}
+    </div>
   );
 }

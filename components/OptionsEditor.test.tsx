@@ -81,4 +81,51 @@ describe("OptionsEditor confirmation Dialog (#55)", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("옵션 이름을 입력해 주세요.");
   });
+
+  it("LIVE/PAUSED stockOnlyEditable 모드에서는 재고만 수정 가능하고 PATCH .../stock 을 호출한다", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onChanged = vi.fn();
+
+    const liveWithVariant: ProductDetail = {
+      ...baseProduct,
+      status: "LIVE",
+      options: [{ id: 1, name: "색상", values: [{ id: 10, value: "블랙" }] }],
+      variants: [
+        {
+          id: 99,
+          sku: "TS-BLK",
+          price: 15000,
+          active: true,
+          stockQuantity: 10,
+          optionValues: [{ optionId: 1, optionName: "색상", valueId: 10, value: "블랙" }],
+        },
+      ],
+    };
+
+    render(
+      <OptionsEditor
+        product={liveWithVariant}
+        editable={false}
+        stockOnlyEditable={true}
+        readError={async () => "error"}
+        onChanged={onChanged}
+      />,
+    );
+
+    expect(screen.getByLabelText("가격")).toBeDisabled();
+    expect(screen.getByLabelText("SKU 코드")).toBeDisabled();
+    const stockInput = screen.getByLabelText("재고");
+    expect(stockInput).not.toBeDisabled();
+
+    fireEvent.change(stockInput, { target: { value: "25" } });
+    fireEvent.click(screen.getByRole("button", { name: "재고 저장" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(onChanged).toHaveBeenCalledTimes(1);
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/partner/products/42/variants/99/stock");
+    expect(fetchMock.mock.calls[0][1]?.method).toBe("PATCH");
+  });
 });

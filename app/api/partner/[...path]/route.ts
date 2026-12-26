@@ -13,10 +13,18 @@ async function handle(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
-  const body = request.method === "GET" ? undefined : await request.text();
-  return forward(`/api/partner/${path}`, { method: request.method, token, body });
+  const rawBody =
+    request.method === "GET" || request.method === "HEAD" ? "" : await request.text();
+  const body = rawBody.length > 0 ? rawBody : undefined;
+  return forward(`/api/partner/${path}${request.nextUrl.search}`, {
+    method: request.method,
+    token,
+    body,
+  });
 }
 
 export const GET = handle;
 export const POST = handle;
 export const PUT = handle;
+export const PATCH = handle;
+export const DELETE = handle;

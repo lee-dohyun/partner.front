@@ -6,9 +6,11 @@ export function verifiedToken(request: NextRequest): string | null {
   return request.headers.get(VERIFIED_TOKEN_HEADER);
 }
 
+const EMPTY_BODY_STATUSES = new Set([204, 205, 304]);
+
 /**
- * product.api 로 중계하고 상태 코드·본문을 그대로 돌려준다. product.api 는 오류 본문을 평문으로
- * 주므로(ApiExceptionHandler) content-type 도 그대로 옮긴다 — 화면이 그 문장을 사용자에게 보여 준다.
+ * product.api 로 중계하고 상태 코드·본문·`X-Total-Count` 를 그대로 돌려준다. product.api 는 오류 본문을
+ * 평문으로 주므로(ApiExceptionHandler) content-type 도 그대로 옮긴다 — 화면이 그 문장을 사용자에게 보여 준다.
  */
 export async function forward(
   path: string,
@@ -31,9 +33,20 @@ export async function forward(
     return NextResponse.json({ error: "backend unavailable" }, { status: 502 });
   }
 
+  if (EMPTY_BODY_STATUSES.has(res.status)) {
+    return new NextResponse(null, { status: res.status });
+  }
+
   const text = await res.text();
+  const outHeaders: Record<string, string> = {
+    "Content-Type": res.headers.get("Content-Type") ?? "text/plain; charset=utf-8",
+  };
+  const totalCount = res.headers.get("X-Total-Count");
+  if (totalCount !== null) {
+    outHeaders["X-Total-Count"] = totalCount;
+  }
   return new NextResponse(text || null, {
     status: res.status,
-    headers: { "Content-Type": res.headers.get("Content-Type") ?? "text/plain; charset=utf-8" },
+    headers: outHeaders,
   });
 }

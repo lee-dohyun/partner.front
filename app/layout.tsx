@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { cookies } from "next/headers";
-import { Nav } from "@posselect/ui";
+import PartnerChrome from "@/components/PartnerChrome";
 import { ACCESS_COOKIE, REFRESH_COOKIE } from "@/lib/config";
 import "./globals.css";
 
@@ -20,29 +19,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="ko">
       <body>
-        <div className="max-w-5xl mx-auto" style={{ borderBottom: "1px solid var(--color-divider)" }}>
-          <Nav brand="파트너센터">
-            <a
-              href="https://www.posselect.com/guide?audience=partner"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              사용 설명서
-            </a>
-            {signedIn ? (
-              <>
-                <Link href="/partner/products">내 상품</Link>
-                <Link href="/partner/products/new">상품 등록</Link>
-                <form action="/api/logout" method="post" style={{ display: "inline" }}>
-                  <button type="submit" className="nav-link-button">로그아웃</button>
-                </form>
-              </>
-            ) : (
-              <Link href="/login">로그인</Link>
-            )}
-          </Nav>
-        </div>
-        {children}
+        <PartnerChrome signedIn={signedIn}>{children}</PartnerChrome>
       </body>
     </html>
   );

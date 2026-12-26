@@ -5,12 +5,15 @@
  * `/api/partner` 아래 생기는 순간 그것까지 외부에 열린다. 그래서 화면이 실제로 쓰는 조합만 연다.
  */
 const ID = "[1-9]\\d{0,18}";
+const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
 const RULES: ReadonlyArray<readonly [string, RegExp]> = [
   ["GET", /^products$/],
   ["POST", /^products$/],
   ["GET", new RegExp(`^products/${ID}$`)],
   ["PUT", new RegExp(`^products/${ID}$`)],
+  ["DELETE", new RegExp(`^products/${ID}$`)],
+  ["PATCH", new RegExp(`^products/${ID}/status$`)],
   ["GET", new RegExp(`^products/${ID}/attributes$`)],
   ["PUT", new RegExp(`^products/${ID}/attributes$`)],
   ["GET", new RegExp(`^products/${ID}/submission$`)],
@@ -22,6 +25,15 @@ const RULES: ReadonlyArray<readonly [string, RegExp]> = [
   // 옵션 구성·SKU 수정(partner.front#11, product.api#80)
   ["PUT", new RegExp(`^products/${ID}/options$`)],
   ["PUT", new RegExp(`^products/${ID}/variants/${ID}$`)],
+  // LIVE/PAUSED 재고 전용 수정(gateway#464)
+  ["PATCH", new RegExp(`^products/${ID}/variants/${ID}/stock$`)],
+  // 상품 Q&A(gateway#461)
+  ["GET", /^questions$/],
+  ["PUT", new RegExp(`^questions/${UUID}/answer$`)],
+  // 리뷰 조회·공식 답글(gateway#465)
+  ["GET", /^reviews$/],
+  ["PUT", new RegExp(`^reviews/${ID}/reply$`)],
+  ["DELETE", new RegExp(`^reviews/${ID}/reply$`)],
 ];
 
 export function isAllowed(method: string, path: string): boolean {

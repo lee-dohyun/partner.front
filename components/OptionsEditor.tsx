@@ -30,11 +30,13 @@ import type { ProductDetail, ProductVariant } from "@/lib/types";
 export default function OptionsEditor({
   product,
   editable,
+  stockOnlyEditable = false,
   readError,
   onChanged,
 }: {
   product: ProductDetail;
   editable: boolean;
+  stockOnlyEditable?: boolean;
   readError: (res: Response) => Promise<string>;
   onChanged: () => void;
 }) {
@@ -43,7 +45,13 @@ export default function OptionsEditor({
     <fieldset className="flex flex-col gap-4" style={{ border: 0, padding: 0 }}>
       <legend className="font-bold mb-2">옵션 · SKU</legend>
       {hasOptions ? (
-        <VariantTable product={product} editable={editable} readError={readError} onChanged={onChanged} />
+        <VariantTable
+          product={product}
+          editable={editable}
+          stockOnlyEditable={stockOnlyEditable}
+          readError={readError}
+          onChanged={onChanged}
+        />
       ) : (
         <AxisForm product={product} editable={editable} readError={readError} onChanged={onChanged} />
       )}
@@ -182,11 +190,13 @@ function AxisForm({
 function VariantTable({
   product,
   editable,
+  stockOnlyEditable,
   readError,
   onChanged,
 }: {
   product: ProductDetail;
   editable: boolean;
+  stockOnlyEditable: boolean;
   readError: (res: Response) => Promise<string>;
   onChanged: () => void;
 }) {
@@ -205,7 +215,15 @@ function VariantTable({
         <span />
       </div>
       {rows.map((v) => (
-        <VariantRow key={v.id} productId={product.id} variant={v} editable={editable} readError={readError} onChanged={onChanged} />
+        <VariantRow
+          key={v.id}
+          productId={product.id}
+          variant={v}
+          editable={editable}
+          stockOnlyEditable={stockOnlyEditable}
+          readError={readError}
+          onChanged={onChanged}
+        />
       ))}
     </div>
   );
@@ -215,12 +233,14 @@ function VariantRow({
   productId,
   variant,
   editable,
+  stockOnlyEditable,
   readError,
   onChanged,
 }: {
   productId: number;
   variant: ProductVariant;
   editable: boolean;
+  stockOnlyEditable: boolean;
   readError: (res: Response) => Promise<string>;
   onChanged: () => void;
 }) {
@@ -231,15 +251,31 @@ function VariantRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const canEditStock = editable || stockOnlyEditable;
+
   const save = async () => {
     setError("");
-    const p = Number(price);
     const s = Number(stock);
-    if (!Number.isFinite(p) || p < 0 || !Number.isInteger(s) || s < 0) {
-      return setError("가격과 재고는 0 이상의 숫자로 입력해 주세요.");
+    if (!Number.isInteger(s) || s < 0) {
+      return setError("재고는 0 이상의 정수로 입력해 주세요.");
     }
     setBusy(true);
     try {
+      if (!editable && stockOnlyEditable) {
+        const res = await fetch(`/api/partner/products/${productId}/variants/${variant.id}/stock`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ stockQuantity: s }),
+        });
+        if (!res.ok) throw new Error(await readError(res));
+        onChanged();
+        return;
+      }
+      const p = Number(price);
+      if (!Number.isFinite(p) || p < 0) {
+        setBusy(false);
+        return setError("가격과 재고는 0 이상의 숫자로 입력해 주세요.");
+      }
       const res = await fetch(`/api/partner/products/${productId}/variants/${variant.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -260,11 +296,11 @@ function VariantRow({
         <span className="text-sm">{variantLabel(variant)}</span>
         <Input aria-label="SKU 코드" value={sku} maxLength={100} disabled={!editable} onChange={(e) => setSku(e.target.value)} />
         <Input aria-label="가격" inputMode="numeric" value={price} disabled={!editable} onChange={(e) => setPrice(e.target.value)} />
-        <Input aria-label="재고" inputMode="numeric" value={stock} disabled={!editable} onChange={(e) => setStock(e.target.value)} />
+        <Input aria-label="재고" inputMode="numeric" value={stock} disabled={!canEditStock} onChange={(e) => setStock(e.target.value)} />
         <input aria-label="판매" type="checkbox" checked={active} disabled={!editable} onChange={(e) => setActive(e.target.checked)} />
-        {editable ? (
+        {canEditStock ? (
           <Button type="button" variant="secondary" disabled={busy} onClick={save}>
-            {busy ? "저장 중" : "저장"}
+            {busy ? "저장 중" : editable ? "저장" : "재고 저장"}
           </Button>
         ) : (
           <span />

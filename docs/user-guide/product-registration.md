@@ -5,8 +5,8 @@
 | 대상 | PosSelect 판매 파트너(입점 승인을 받은 판매자) |
 | 화면 주소 | <https://partner.posselect.com> |
 | 필요한 권한 | 파트너센터 계정(판매자 정보가 연결된 계정) |
-| 최종 확인 | 2026-09-29 — partner.front `bbec5c1`, product.api `5708fb2`. 로그인·업로드·등록·제출·보완·재제출(`52e427a` 시점), 옵션 조합 만들기·SKU 가격 수정·옵션 재구성 거부, 판매 정책 저장·모순 입력 거부·정책 누락 시 보완 요청을 운영 주소에서 요청 단위로 확인. **브라우저 화면 배치는 미확인** |
-| 관련 이슈 | lee-dohyun/gateway#279, lee-dohyun/product.api#75, lee-dohyun/partner.front#11, lee-dohyun/product.api#79 |
+| 최종 확인 | 2026-12-26 — AdminShell 레이아웃, 판매 중 상품 재고 수정·판매 중지/재개, 임시저장 상품 삭제(gateway#464, posselect-ui#87). 단위 테스트·빌드로 검증, **브라우저 화면 배치는 미확인** |
+| 관련 이슈 | lee-dohyun/gateway#279, lee-dohyun/product.api#75, lee-dohyun/partner.front#11, lee-dohyun/product.api#79, lee-dohyun/gateway#464, lee-dohyun/posselect-ui#87 |
 
 > 양식: [사용자 설명서 표준](https://github.com/lee-dohyun/architecture/blob/main/docs/USER_GUIDE_STANDARD.md)
 
@@ -157,7 +157,8 @@
 
 ## 7. 알아 둘 제한 사항
 
-- **판매 중인 상품은 파트너센터에서 고칠 수 없습니다** — 판매 중인 상품의 가격·정보가 검수 없이 바뀌는 것을 막기 위해서입니다.
+- **판매 중인 상품의 가격·이름·이미지·정책은 파트너센터에서 고칠 수 없습니다** — 판매 중인 상품 정보가 검수 없이 바뀌는 것을 막기 위해서입니다. 다만 **재고 수량 변경과 판매 중지·판매 재개**는 「내 상품」 목록과 상품 상세 화면에서 바로 할 수 있습니다.
+- **임시저장(작성 중) 상품 삭제**: 검수가 진행 중이 아닌 「작성 중」 상품은 「내 상품」 목록에서 「삭제」 버튼으로 지울 수 있습니다(되돌릴 수 없음).
 - **로그인 후 약 30분 동안 아무것도 하지 않으면 다시 로그인해야 합니다.** 긴 설명을 쓸 때는 중간에 「임시저장」을 누르세요.
   (보안 설정값 기준, 실제 시간 경과 동작은 미확인)
 - 한 상품에 진행 중인 검수는 하나뿐입니다. 제출 버튼을 여러 번 눌러도 중복 제출되지 않습니다.
@@ -174,6 +175,7 @@
 
 | 날짜 | 변경 | 이슈 |
 |---|---|---|
+| 2026-12-26 | AdminShell 적용, 판매 중·판매 중지 상품 재고 전용 수정·판매 중지/재개·임시저장 삭제 안내 추가 | lee-dohyun/gateway#464, lee-dohyun/posselect-ui#87 |
 | 2026-12-25 | 「내 상품」 목록 상태 필터 탭·검색 안내 추가 | lee-dohyun/partner.front#55 |
 | 2026-09-30 | 생활용품 고시 항목 안내 추가 | lee-dohyun/product.api#81 |
 | 2026-09-29 | 최초 작성 | lee-dohyun/architecture#30 |
