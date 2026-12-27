@@ -111,7 +111,14 @@ async function readError(res: Response): Promise<string> {
 }
 
 
-export default function ProductEditor({ productId: initialId }: { productId?: number }) {
+export default function ProductEditor({
+  productId: initialId,
+  onCreated,
+}: {
+  productId?: number;
+  /** 첫 저장으로 상품이 만들어졌을 때, 주소를 바꾸기 직전에 부른다. */
+  onCreated?: (id: number) => void;
+}) {
   const [productId, setProductId] = useState<number | undefined>(initialId);
   const [productStatus, setProductStatus] = useState<ProductStatus | null>(null);
   // 옵션·SKU 표(partner.front#11)용. 옵션 구성·SKU 저장 후 reloadDetail 로 다시 읽는다.
@@ -223,10 +230,10 @@ export default function ProductEditor({ productId: initialId }: { productId?: nu
     })();
   }, [initialId]);
 
-  // 첫 저장은 주소만 바꾸므로 Next 가 제목을 갱신하지 않는다.
+  // 첫 저장은 주소만 바꾸므로 Next 가 제목을 갱신하지 않는다. 그 뒤 폼을 새로 열 때도 마찬가지다(#60).
   useEffect(() => {
-    if (productId && !initialId) document.title = "상품 수정 | 파트너센터";
-  }, [productId, initialId]);
+    document.title = `${productId ? "상품 수정" : "상품 등록"} | 파트너센터`;
+  }, [productId]);
 
   // 옵션 구성·SKU 저장 뒤: 상품을 다시 읽어 SKU 표와 대표 가격·재고(SKU 에서 계산된 값)를 맞춘다.
   // 입력 중인 나머지 폼 값은 건드리지 않는다.
@@ -374,6 +381,7 @@ export default function ProductEditor({ productId: initialId }: { productId?: nu
     setDetail(saved);
     if (!productId) {
       setProductId(id);
+      onCreated?.(id);
       // 새로고침해도 같은 상품을 보도록 주소만 바꾼다(재마운트하면 입력 중 상태를 잃는다).
       window.history.replaceState(null, "", `/partner/products/${id}`);
     }

@@ -10,7 +10,7 @@ proxy.ts                        /partner/** · /api/partner/** 인증 게이트 
 app/api/partner/[...path]            product.api /api/partner/** 중계(allow-list: lib/proxy-rules.ts)
 app/api/partner/categories           카테고리 목록(product.api 공개 경로)
 app/api/partner/upload               이미지 업로드 → MinIO cdn 버킷 products/partner/<sellerId>/ (→ image.posselect.com/cdn/...)
-app/partner/products                 내 상품 목록 / 등록 / 수정(components/ProductEditor.tsx)
+app/partner/products                 내 상품 목록 / 등록 / 수정(components/ProductEditor.tsx, 새 등록은 NewProductEditor.tsx 로 감싼다)
 ```
 
 로컬 실행: `npm ci && npm run dev` (클러스터 주소는 `KEYCLOAK_REALM_URL`, `PRODUCT_API_URL` 로 덮어쓴다).
