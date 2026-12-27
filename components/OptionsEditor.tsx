@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button, Dialog, Field, Input } from "@posselect/ui";
 import {
   MAX_OPTION_AXES,
   MAX_COMBINATIONS,
+  axisErrors,
   combinationCount,
   optionVariants,
   toOptionsRequest,
@@ -13,6 +14,17 @@ import {
   type AxisDraft,
 } from "@/lib/options";
 import type { ProductDetail, ProductVariant } from "@/lib/types";
+
+/** 저장하지 않은 입력이 생기거나 없어질 때 부른다. key 는 저장 단위(옵션 구성, SKU 한 줄)다. */
+type DirtyListener = (key: string, dirty: boolean) => void;
+
+function useReportDirty(listener: DirtyListener | undefined, key: string, dirty: boolean) {
+  useEffect(() => {
+    if (!listener || !dirty) return;
+    listener(key, true);
+    return () => listener(key, false);
+  }, [listener, key, dirty]);
+}
 
 /**
  * 옵션 구성 + SKU 표(partner.front#11, API: product.api#80).
@@ -33,12 +45,14 @@ export default function OptionsEditor({
   stockOnlyEditable = false,
   readError,
   onChanged,
+  onDirtyChange,
 }: {
   product: ProductDetail;
   editable: boolean;
   stockOnlyEditable?: boolean;
   readError: (res: Response) => Promise<string>;
   onChanged: () => void;
+  onDirtyChange?: DirtyListener;
 }) {
   const hasOptions = product.options.length > 0;
   return (
@@ -51,9 +65,10 @@ export default function OptionsEditor({
           stockOnlyEditable={stockOnlyEditable}
           readError={readError}
           onChanged={onChanged}
+          onDirtyChange={onDirtyChange}
         />
       ) : (
-        <AxisForm product={product} editable={editable} readError={readError} onChanged={onChanged} />
+        <AxisForm product={product} editable={editable} readError={readError} onChanged={onChanged} onDirtyChange={onDirtyChange} />
       )}
     </fieldset>
   );
@@ -64,11 +79,13 @@ function AxisForm({
   editable,
   readError,
   onChanged,
+  onDirtyChange,
 }: {
   product: ProductDetail;
   editable: boolean;
   readError: (res: Response) => Promise<string>;
   onChanged: () => void;
+  onDirtyChange?: DirtyListener;
 }) {
   const [axes, setAxes] = useState<AxisDraft[]>([{ name: "", values: "" }]);
   const [price, setPrice] = useState(String(product.price ?? ""));
@@ -76,6 +93,9 @@ function AxisForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
+  const formRef = useRef<HTMLDivElement>(null);
+  useReportDirty(onDirtyChange, "options", editable && axes.some((a) => a.name.trim() !== "" || a.values.trim() !== ""));
 
   if (!editable) {
     return <p className="text-sm text-muted">옵션이 없는 단일 상품입니다.</p>;
@@ -83,6 +103,8 @@ function AxisForm({
 
   const count = combinationCount(axes);
   const problem = validateAxes(axes);
+  const errors = axisErrors(axes);
+  const hasFieldError = errors.some((e) => e.name || e.values);
 
   const update = (i: number, patch: Partial<AxisDraft>) =>
     setAxes((list) => list.map((a, idx) => (idx === i ? { ...a, ...patch } : a)));
@@ -93,6 +115,13 @@ function AxisForm({
     setError("");
     const p = Number(price);
     const s = Number(stock);
+    setShowErrors(true);
+    if (hasFieldError) {
+      const i = errors.findIndex((e) => e.name || e.values);
+      const inputs = formRef.current?.querySelectorAll<HTMLInputElement>("[data-axis-input]");
+      inputs?.[i * 2 + (errors[i].name ? 0 : 1)]?.focus();
+      return;
+    }
     if (problem) return setError(problem);
     if (!Number.isFinite(p) || p < 0 || !Number.isInteger(s) || s < 0) {
       return setError("가격과 재고는 0 이상의 숫자로 입력해 주세요.");
@@ -121,15 +150,28 @@ function AxisForm({
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={formRef} className="flex flex-col gap-3">
       <p className="text-sm text-muted">
         색상·사이즈처럼 고를 수 있는 항목이 있으면 입력하세요. 값은 쉼표로 구분합니다(예: 블랙, 화이트). 모든 조합의
         SKU 가 만들어지고, 만든 뒤 조합별 가격·재고를 고칠 수 있습니다. 옵션이 없으면 비워 두세요.
       </p>
       {axes.map((a, i) => (
         <div key={i} className="grid gap-2" style={{ gridTemplateColumns: "1fr 2fr auto" }}>
-          <Input placeholder="옵션 이름 (예: 색상)" value={a.name} maxLength={50} onChange={(e) => update(i, { name: e.target.value })} />
-          <Input placeholder="값 (예: 블랙, 화이트)" value={a.values} onChange={(e) => update(i, { values: e.target.value })} />
+          <AxisInput
+            label={`옵션 ${i + 1} 이름`}
+            placeholder="옵션 이름 (예: 색상)"
+            value={a.name}
+            maxLength={50}
+            error={showErrors ? errors[i].name : undefined}
+            onChange={(v) => update(i, { name: v })}
+          />
+          <AxisInput
+            label={`옵션 ${i + 1} 값`}
+            placeholder="값 (예: 블랙, 화이트)"
+            value={a.values}
+            error={showErrors ? errors[i].values : undefined}
+            onChange={(v) => update(i, { values: v })}
+          />
           <Button type="button" variant="ghost" disabled={axes.length === 1} onClick={() => removeAxis(i)}>
             삭제
           </Button>
@@ -157,7 +199,7 @@ function AxisForm({
         </p>
       )}
       <div>
-        <Button type="button" variant="primary" disabled={busy || count === 0} onClick={requestCreate}>
+        <Button type="button" variant="primary" disabled={busy} onClick={requestCreate}>
           {busy ? "만드는 중..." : "옵션 조합 만들기"}
         </Button>
       </div>
@@ -187,18 +229,57 @@ function AxisForm({
   );
 }
 
+function AxisInput({
+  label,
+  placeholder,
+  value,
+  maxLength,
+  error,
+  onChange,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  maxLength?: number;
+  error?: string;
+  onChange: (value: string) => void;
+}) {
+  const errorId = useId();
+  return (
+    <div>
+      <Input
+        data-axis-input
+        aria-label={label}
+        aria-invalid={!!error}
+        aria-describedby={error ? errorId : undefined}
+        placeholder={placeholder}
+        value={value}
+        maxLength={maxLength}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {error && (
+        <div id={errorId} role="alert" className="field-error-text">
+          {error}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function VariantTable({
   product,
   editable,
   stockOnlyEditable,
   readError,
   onChanged,
+  onDirtyChange,
 }: {
   product: ProductDetail;
   editable: boolean;
   stockOnlyEditable: boolean;
   readError: (res: Response) => Promise<string>;
   onChanged: () => void;
+  onDirtyChange?: DirtyListener;
 }) {
   const rows = optionVariants(product.variants);
   return (
@@ -223,6 +304,7 @@ function VariantTable({
           stockOnlyEditable={stockOnlyEditable}
           readError={readError}
           onChanged={onChanged}
+          onDirtyChange={onDirtyChange}
         />
       ))}
     </div>
@@ -236,6 +318,7 @@ function VariantRow({
   stockOnlyEditable,
   readError,
   onChanged,
+  onDirtyChange,
 }: {
   productId: number;
   variant: ProductVariant;
@@ -243,6 +326,7 @@ function VariantRow({
   stockOnlyEditable: boolean;
   readError: (res: Response) => Promise<string>;
   onChanged: () => void;
+  onDirtyChange?: DirtyListener;
 }) {
   const [sku, setSku] = useState(variant.sku ?? "");
   const [price, setPrice] = useState(String(variant.price));
@@ -252,6 +336,13 @@ function VariantRow({
   const [error, setError] = useState("");
 
   const canEditStock = editable || stockOnlyEditable;
+  const stockChanged = stock.trim() === "" || Number(stock) !== variant.stockQuantity;
+  const restChanged =
+    (sku.trim() || null) !== (variant.sku || null) ||
+    price.trim() === "" ||
+    Number(price) !== variant.price ||
+    active !== variant.active;
+  useReportDirty(onDirtyChange, `variant-${variant.id}`, (canEditStock && stockChanged) || (editable && restChanged));
 
   const save = async () => {
     setError("");

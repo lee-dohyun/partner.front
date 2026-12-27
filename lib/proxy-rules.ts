@@ -10,6 +10,8 @@ const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
 const RULES: ReadonlyArray<readonly [string, RegExp]> = [
   ["GET", /^products$/],
   ["POST", /^products$/],
+  // 상태별 상품 수(#53)
+  ["GET", /^products\/counts$/],
   ["GET", new RegExp(`^products/${ID}$`)],
   ["PUT", new RegExp(`^products/${ID}$`)],
   ["DELETE", new RegExp(`^products/${ID}$`)],

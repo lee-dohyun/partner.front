@@ -7,6 +7,7 @@ describe("BFF 중계 allow-list", () => {
   it.each([
     ["GET", "products"],
     ["POST", "products"],
+    ["GET", "products/counts"],
     ["GET", "products/12"],
     ["PUT", "products/12"],
     ["DELETE", "products/12"],
@@ -31,6 +32,7 @@ describe("BFF 중계 allow-list", () => {
   it.each([
     ["DELETE", "products"],
     ["PUT", "products"],
+    ["POST", "products/counts"],
     ["GET", "products/0"],
     ["GET", "products/abc"],
     ["GET", "products/12/../../admin"],

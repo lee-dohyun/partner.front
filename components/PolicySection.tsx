@@ -1,6 +1,6 @@
 "use client";
 
-import { Field, Input } from "@posselect/ui";
+import { Field, Input, Select } from "@posselect/ui";
 import IssueList from "@/components/IssueList";
 import { KC_CERT_TYPES, SHIPPING_FEE_TYPES, TAX_TYPES, type PolicyForm } from "@/lib/policy";
 import type { SubmissionIssue } from "@/lib/types";
@@ -15,14 +15,17 @@ export default function PolicySection({
   set,
   disabled,
   issuesFor,
+  errorFor,
 }: {
   policy: PolicyForm;
   set: (key: keyof PolicyForm, value: string) => void;
   disabled: boolean;
   issuesFor: (field: string) => SubmissionIssue[] | undefined;
+  /** 칸 옆에 보일 오류. 문자열이면 사유, true 면 표시만(사유는 검수 이슈가 보여 준다). */
+  errorFor: (field: string) => string | boolean;
 }) {
   const text = (key: keyof PolicyForm, label: string, opts: { required?: boolean; helpText?: string; numeric?: boolean } = {}) => (
-    <Field label={label} required={opts.required} helpText={opts.helpText} error={!!issuesFor(key)}>
+    <Field label={label} required={opts.required} helpText={opts.helpText} error={errorFor(key)}>
       <Input
         inputMode={opts.numeric ? "numeric" : undefined}
         value={policy[key]}
@@ -33,15 +36,15 @@ export default function PolicySection({
     </Field>
   );
   const select = (key: keyof PolicyForm, label: string, options: { value: string; label: string }[], required = false) => (
-    <Field label={label} required={required} error={!!issuesFor(key)}>
-      <select className="input" value={policy[key]} disabled={disabled} onChange={(e) => set(key, e.target.value)}>
+    <Field label={label} required={required} error={errorFor(key)}>
+      <Select value={policy[key]} disabled={disabled} onChange={(e) => set(key, e.target.value)}>
         <option value="">선택하세요</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>
         ))}
-      </select>
+      </Select>
       <IssueList issues={issuesFor(key)} />
     </Field>
   );
@@ -81,7 +84,7 @@ export default function PolicySection({
         <Field label="판매 시작" helpText="비우면 제한 없음">
           <Input type="datetime-local" value={policy.saleStartAt} disabled={disabled} onChange={(e) => set("saleStartAt", e.target.value)} />
         </Field>
-        <Field label="판매 종료" helpText="비우면 제한 없음">
+        <Field label="판매 종료" helpText="비우면 제한 없음" error={errorFor("saleEndAt")}>
           <Input type="datetime-local" value={policy.saleEndAt} disabled={disabled} onChange={(e) => set("saleEndAt", e.target.value)} />
         </Field>
         {text("maxPurchaseQuantity", "1회 최대 구매 수량", { numeric: true, helpText: "비우면 제한 없음" })}
