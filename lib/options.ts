@@ -19,18 +19,30 @@ export function combinationCount(axes: AxisDraft[]): number {
   return axes.reduce((n, a) => n * splitValues(a.values).length, axes.length === 0 ? 0 : 1);
 }
 
-/** 문제가 없으면 null, 있으면 사람이 읽을 사유. */
-export function validateAxes(axes: AxisDraft[]): string | null {
-  if (axes.length === 0 || axes.length > MAX_OPTION_AXES) return `옵션 종류는 1~${MAX_OPTION_AXES}개여야 합니다.`;
+export type AxisErrors = { name?: string; values?: string };
+
+/** 옵션 줄마다 칸별 사유. 문제가 없는 줄은 빈 객체다. */
+export function axisErrors(axes: AxisDraft[]): AxisErrors[] {
   const names = new Set<string>();
-  for (const a of axes) {
+  return axes.map((a) => {
+    const errors: AxisErrors = {};
     const name = a.name.trim();
-    if (!name) return "옵션 이름을 입력해 주세요.";
-    if (names.has(name)) return `옵션 이름이 중복됩니다: ${name}`;
+    if (!name) errors.name = "옵션 이름을 입력해 주세요.";
+    else if (names.has(name)) errors.name = `옵션 이름이 중복됩니다: ${name}`;
     names.add(name);
     const values = splitValues(a.values);
-    if (values.length === 0) return `'${name}' 옵션 값을 쉼표로 구분해 입력해 주세요.`;
-    if (new Set(values).size !== values.length) return `'${name}' 옵션 값이 중복됩니다.`;
+    const subject = name ? `'${name}' 옵션 값` : "옵션 값";
+    if (values.length === 0) errors.values = `${subject}을 쉼표로 구분해 입력해 주세요.`;
+    else if (new Set(values).size !== values.length) errors.values = `${subject}이 중복됩니다.`;
+    return errors;
+  });
+}
+
+/** 문제가 없으면 null, 있으면 사람이 읽을 사유(첫 번째). */
+export function validateAxes(axes: AxisDraft[]): string | null {
+  if (axes.length === 0 || axes.length > MAX_OPTION_AXES) return `옵션 종류는 1~${MAX_OPTION_AXES}개여야 합니다.`;
+  for (const e of axisErrors(axes)) {
+    if (e.name ?? e.values) return e.name ?? e.values ?? null;
   }
   if (combinationCount(axes) > MAX_COMBINATIONS) return `옵션 조합은 ${MAX_COMBINATIONS}개를 넘을 수 없습니다.`;
   return null;

@@ -78,8 +78,9 @@ export function toRequest(f: PolicyForm) {
     kcCertType: str(f.kcCertType),
     kcCertNumber: str(f.kcCertNumber),
     shippingFeeType: str(f.shippingFeeType),
-    shippingFee: num(f.shippingFee),
-    freeShippingThreshold: num(f.freeShippingThreshold),
+    // 정책에 맞지 않아 화면에서 사라진 칸은 보내지 않는다. 서버도 저장할 때 같은 값을 비운다(ProductPolicyService).
+    shippingFee: f.shippingFeeType === "FREE" ? null : num(f.shippingFee),
+    freeShippingThreshold: f.shippingFeeType === "CONDITIONAL" ? num(f.freeShippingThreshold) : null,
     shippingLeadDays: num(f.shippingLeadDays),
     jejuExtraFee: num(f.jejuExtraFee),
     islandExtraFee: num(f.islandExtraFee),
@@ -99,27 +100,39 @@ function isNonNegative(v: string): boolean {
   return !Number.isNaN(n) && n >= 0;
 }
 
-/** 숫자 형식 오류. 없으면 null. */
-function validateNumbers(f: PolicyForm): string | null {
-  if (MONEY_FIELDS.some((k) => f[k].trim() !== "" && !isNonNegative(f[k]))) {
-    return "금액은 비우거나 0 이상 숫자로 입력해 주세요.";
-  }
-  if (f.shippingLeadDays.trim() !== "" && !/^\d+$/.test(f.shippingLeadDays.trim())) return "출고 소요일은 0 이상 정수로 입력해 주세요.";
-  if (f.maxPurchaseQuantity.trim() !== "" && !/^[1-9]\d*$/.test(f.maxPurchaseQuantity.trim())) {
-    return "최대 구매 수량은 비우거나 1 이상 정수로 입력해 주세요.";
-  }
-  return null;
+export type PolicyErrors = Partial<Record<keyof PolicyForm, string>>;
+
+/** 배송비 정책에 따라 화면에 보이는 칸인가. 보이지 않는 칸은 검사하지 않는다 — 고칠 칸이 없는 오류가 된다. */
+function isShown(f: PolicyForm, key: (typeof MONEY_FIELDS)[number]): boolean {
+  if (key === "shippingFee") return f.shippingFeeType === "PAID" || f.shippingFeeType === "CONDITIONAL";
+  if (key === "freeShippingThreshold") return f.shippingFeeType === "CONDITIONAL";
+  return true;
 }
 
-/** 입력 모순·형식 오류. 없으면 null. */
-export function validatePolicy(f: PolicyForm): string | null {
-  const numberProblem = validateNumbers(f);
-  if (numberProblem) return numberProblem;
-  if (f.shippingFeeType === "PAID" && f.shippingFee.trim() === "") return "유료배송은 배송비를 입력해야 합니다.";
-  if (f.shippingFeeType === "CONDITIONAL" && (f.shippingFee.trim() === "" || f.freeShippingThreshold.trim() === "")) {
-    return "조건부 무료배송은 배송비와 무료배송 기준 금액을 입력해야 합니다.";
+/** 칸별 입력 모순·형식 오류. 문제가 없으면 빈 객체. */
+export function validatePolicy(f: PolicyForm): PolicyErrors {
+  const errors: PolicyErrors = {};
+  for (const k of MONEY_FIELDS) {
+    if (isShown(f, k) && f[k].trim() !== "" && !isNonNegative(f[k])) errors[k] = "금액은 비우거나 0 이상 숫자로 입력해 주세요.";
   }
-  if (f.kcCertType && f.kcCertType !== "NONE" && f.kcCertNumber.trim() === "") return "KC 인증 대상이면 인증번호를 입력해야 합니다.";
-  if (f.saleStartAt && f.saleEndAt && f.saleStartAt >= f.saleEndAt) return "판매 종료 시각은 시작 시각보다 뒤여야 합니다.";
-  return null;
+  if (f.shippingLeadDays.trim() !== "" && !/^\d+$/.test(f.shippingLeadDays.trim())) {
+    errors.shippingLeadDays = "출고 소요일은 0 이상 정수로 입력해 주세요.";
+  }
+  if (f.maxPurchaseQuantity.trim() !== "" && !/^[1-9]\d*$/.test(f.maxPurchaseQuantity.trim())) {
+    errors.maxPurchaseQuantity = "최대 구매 수량은 비우거나 1 이상 정수로 입력해 주세요.";
+  }
+  if (f.shippingFeeType === "PAID" && f.shippingFee.trim() === "") errors.shippingFee = "유료배송은 배송비를 입력해야 합니다.";
+  if (f.shippingFeeType === "CONDITIONAL") {
+    if (f.shippingFee.trim() === "") errors.shippingFee = "조건부 무료배송은 배송비를 입력해야 합니다.";
+    if (f.freeShippingThreshold.trim() === "") {
+      errors.freeShippingThreshold = "조건부 무료배송은 무료배송 기준 금액을 입력해야 합니다.";
+    }
+  }
+  if (f.kcCertType && f.kcCertType !== "NONE" && f.kcCertNumber.trim() === "") {
+    errors.kcCertNumber = "KC 인증 대상이면 인증번호를 입력해야 합니다.";
+  }
+  if (f.saleStartAt && f.saleEndAt && f.saleStartAt >= f.saleEndAt) {
+    errors.saleEndAt = "판매 종료 시각은 시작 시각보다 뒤여야 합니다.";
+  }
+  return errors;
 }

@@ -4,21 +4,28 @@ import { EMPTY_POLICY, fromResponse, toRequest, validatePolicy, type PolicyForm 
 const form = (patch: Partial<PolicyForm>): PolicyForm => ({ ...EMPTY_POLICY, ...patch });
 
 describe("validatePolicy — 서버(ProductPolicyService)와 같은 모순 규칙", () => {
-  it("빈 폼은 통과 — 임시저장은 빈 칸을 허용한다", () => expect(validatePolicy(EMPTY_POLICY)).toBeNull());
-  it("유료인데 배송비 없음", () => expect(validatePolicy(form({ shippingFeeType: "PAID" }))).not.toBeNull());
-  it("조건부인데 기준 금액 없음", () =>
-    expect(validatePolicy(form({ shippingFeeType: "CONDITIONAL", shippingFee: "3000" }))).not.toBeNull());
-  it("KC 대상인데 번호 없음", () => expect(validatePolicy(form({ kcCertType: "SAFETY_CERT" }))).not.toBeNull());
+  const badFields = (patch: Partial<PolicyForm>) => Object.keys(validatePolicy(form(patch)));
+
+  it("빈 폼은 통과 — 임시저장은 빈 칸을 허용한다", () => expect(validatePolicy(EMPTY_POLICY)).toEqual({}));
+  it("유료인데 배송비 없음", () => expect(badFields({ shippingFeeType: "PAID" })).toEqual(["shippingFee"]));
+  it("조건부인데 빠진 칸마다 따로 알린다", () => {
+    expect(badFields({ shippingFeeType: "CONDITIONAL", shippingFee: "3000" })).toEqual(["freeShippingThreshold"]);
+    expect(badFields({ shippingFeeType: "CONDITIONAL" })).toEqual(["shippingFee", "freeShippingThreshold"]);
+  });
+  it("KC 대상인데 번호 없음", () => expect(badFields({ kcCertType: "SAFETY_CERT" })).toEqual(["kcCertNumber"]));
   it("판매 종료가 시작 이전", () =>
-    expect(validatePolicy(form({ saleStartAt: "2026-10-02T00:00", saleEndAt: "2026-10-01T00:00" }))).not.toBeNull());
-  it("음수 금액·0 수량 거부", () => {
-    expect(validatePolicy(form({ returnShippingFee: "-1" }))).not.toBeNull();
-    expect(validatePolicy(form({ maxPurchaseQuantity: "0" }))).not.toBeNull();
+    expect(badFields({ saleStartAt: "2026-10-02T00:00", saleEndAt: "2026-10-01T00:00" })).toEqual(["saleEndAt"]));
+  it("음수 금액·0 수량 거부", () =>
+    expect(badFields({ returnShippingFee: "-1", maxPurchaseQuantity: "0" })).toEqual(["returnShippingFee", "maxPurchaseQuantity"]));
+  it("화면에서 사라진 배송비 칸은 막지 않고 보내지도 않는다", () => {
+    const f = form({ shippingFeeType: "FREE", shippingFee: "abc", freeShippingThreshold: "-1" });
+    expect(validatePolicy(f)).toEqual({});
+    expect(toRequest(f)).toMatchObject({ shippingFee: null, freeShippingThreshold: null });
   });
   it("정상 조합 통과", () =>
     expect(
       validatePolicy(form({ taxType: "TAXABLE", shippingFeeType: "CONDITIONAL", shippingFee: "3000", freeShippingThreshold: "50000", kcCertType: "NONE" })),
-    ).toBeNull());
+    ).toEqual({}));
 });
 
 describe("toRequest / fromResponse", () => {
