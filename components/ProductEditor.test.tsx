@@ -3,8 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProductDetail, Submission } from "@/lib/types";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+  usePathname: () => window.location.pathname,
+}));
 
+import NewProductEditor from "./NewProductEditor";
 import ProductEditor from "./ProductEditor";
 
 const detail = (patch: Partial<ProductDetail> = {}): ProductDetail => ({
@@ -211,5 +215,75 @@ describe("빠진 칸 안내 (#54)", () => {
     expect(screen.getByLabelText("옵션 1 값")).toHaveAccessibleDescription("옵션 값을 쉼표로 구분해 입력해 주세요.");
     expect(screen.getByLabelText("옵션 1 이름")).toHaveFocus();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("첫 저장 뒤 「상품 등록」 (#60)", () => {
+  /** Next 의 화면 안 이동을 흉내 낸다 — 주소가 바뀌고 같은 화면이 다시 그려진다. */
+  function moveTo(path: string, rerender: (ui: React.ReactElement) => void) {
+    window.history.replaceState(null, "", path);
+    rerender(<NewProductEditor />);
+  }
+
+  async function saveNew() {
+    window.history.replaceState(null, "", "/partner/products/new");
+    const view = render(<NewProductEditor />);
+    await screen.findAllByRole("option", { name: "생활" });
+    fireEvent.change(screen.getByLabelText("카테고리"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("소분류"), { target: { value: "11" } });
+    fireEvent.change(screen.getByLabelText("상품명"), { target: { value: "머그컵" } });
+    fireEvent.change(screen.getByLabelText("판매가(원)"), { target: { value: "9000" } });
+    fireEvent.change(screen.getByLabelText("재고"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "임시저장" }));
+    await screen.findByText(/임시저장했습니다/);
+    expect(window.location.pathname).toBe("/partner/products/7");
+    view.rerender(<NewProductEditor />);
+    return view;
+  }
+
+  it("저장 직후에는 입력과 안내가 그대로 남는다", async () => {
+    await saveNew();
+    expect(screen.getByLabelText("상품명")).toHaveValue("머그컵");
+    expect(screen.getByText(/임시저장했습니다/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "상품 수정" })).toBeInTheDocument();
+    expect(document.title).toBe("상품 수정 | 파트너센터");
+  });
+
+  it("등록 주소로 돌아오면 빈 폼이고, 다음 저장은 새 상품으로 등록한다", async () => {
+    const { rerender } = await saveNew();
+    moveTo("/partner/products/new", rerender);
+
+    expect(screen.getByRole("heading", { name: "상품 등록" })).toBeInTheDocument();
+    expect(document.title).toBe("상품 등록 | 파트너센터");
+    expect(screen.getByLabelText("상품명")).toHaveValue("");
+    expect(screen.queryByText(/임시저장했습니다/)).not.toBeInTheDocument();
+    expect(unloadBlocked()).toBe(false);
+
+    writes = [];
+    await screen.findAllByRole("option", { name: "생활" });
+    fireEvent.change(screen.getByLabelText("카테고리"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("소분류"), { target: { value: "11" } });
+    fireEvent.change(screen.getByLabelText("상품명"), { target: { value: "접시" } });
+    fireEvent.change(screen.getByLabelText("판매가(원)"), { target: { value: "5000" } });
+    fireEvent.change(screen.getByLabelText("재고"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "임시저장" }));
+    await screen.findByText(/임시저장했습니다/);
+    expect(writes[0]).toBe("POST /api/partner/products");
+  });
+
+  it("빈 폼에서 뒤로 가면 저장했던 상품을 다시 연다", async () => {
+    const { rerender } = await saveNew();
+    moveTo("/partner/products/new", rerender);
+    moveTo("/partner/products/7", rerender);
+    expect(await screen.findByDisplayValue("머그컵")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "상품 수정" })).toBeInTheDocument();
+    expect(document.title).toBe("상품 수정 | 파트너센터");
+  });
+
+  it("저장 뒤 고친 내용이 있으면 먼저 확인 창을 띄운다", async () => {
+    await saveNew();
+    fireEvent.change(screen.getByLabelText("상품명"), { target: { value: "머그컵 2" } });
+    expect(clickMenu()).toBe(false);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 });
